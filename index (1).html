@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mera Assistant</title>
+<meta name="claude:search" content="A Hinglish assistant page for calls, WhatsApp and SMS. Type or dictate a command, check it, then tap to open the phone, WhatsApp or Messages app. Names and numbers can be saved.">
+<style>
+:root{--bg:#f6f5fb;--card:#fff;--text:#1d1b26;--line:#d8d5e6;--accent:#5b45d6;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#14131a;--card:#201e2a;--text:#eeecf7;--line:#3a3749;--accent:#a593ff;--on:#14131a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#14131a;--card:#201e2a;--text:#eeecf7;--line:#3a3749;--accent:#a593ff;--on:#14131a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:20px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+input,button,a.go{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);margin-top:8px}
+input{background:var(--bg);color:var(--text)}
+button{background:var(--card);color:var(--text);cursor:pointer}
+.main,a.go{display:block;text-align:center;text-decoration:none;background:var(--accent);color:var(--on)}
+li{display:flex;gap:8px;align-items:center;justify-content:space-between}
+li button{width:auto}
+ul{padding:0;margin:0}
+h1{font-size:1.4rem}h2{font-size:1rem;margin:0}
+</style>
+</head>
+<body>
+<main>
+<h1>Mera Assistant</h1>
+<section>
+<h2>Command</h2>
+<input id="cmd" placeholder="Mummy ko call karo">
+<button class="main" id="run">Chalao</button>
+<p>iPhone keyboard ka 🎤 dabakar bol bhi sakte ho.</p>
+<div id="out" aria-live="polite"></div>
+</section>
+<section>
+<h2>Naam aur number</h2>
+<input id="name" placeholder="Naam (Mummy, Bhai)">
+<input id="num" type="tel" placeholder="Number">
+<button id="save">Save karo</button>
+<ul id="list"></ul>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let people={};
+try{people=JSON.parse(localStorage.getItem('people'))||{}}catch(e){}
+function store(){try{localStorage.setItem('people',JSON.stringify(people))}catch(e){}}
+function draw(){
+  $('list').textContent='';
+  for(const n in people){
+    const li=document.createElement('li'),s=document.createElement('span'),b=document.createElement('button');
+    s.textContent=n+': '+people[n];b.textContent='Hatao';
+    b.onclick=()=>{delete people[n];store();draw();$('out').textContent=''};
+    li.append(s,b);$('list').append(li);
+  }
+}
+function say(t){$('out').textContent=t}
+$('save').onclick=()=>{
+  const n=$('name').value.trim().toLowerCase(),v=$('num').value.replace(/[^\d+]/g,'');
+  if(!n||v.length<3)return say('Naam aur sahi number dono likho.');
+  people[n]=v;store();draw();$('name').value=$('num').value='';say(n+' save ho gaya.');
+};
+function run(){
+  const raw=$('cmd').value.trim(),t=raw.toLowerCase();
+  if(/^(cancel|ruko)/.test(t))return say('Cancel kar diya.');
+  const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const who=Object.keys(people).sort((a,b)=>b.length-a.length).find(n=>new RegExp('(^|\\s)'+esc(n)+'($|\\s)').test(t));
+  const direct=t.match(/\+?\d[\d ]{8,}\d/);
+  const num=direct?direct[0].replace(/ /g,''):people[who];
+  const wa=/whats ?app/.test(t),sms=/\bsms\b/.test(t),msg=/\b(msg|message|bolo|likho|bhejo)\b/.test(t);
+  const call=!wa&&!sms&&!msg&&/\b(call|phone)\b/.test(t);
+  if(!call&&!wa&&!sms&&!msg)return say('Samajh nahi aaya. "call", "whatsapp" ya "sms" bolo.');
+  if(!num)return say('Ye naam saved nahi hai. Pehle neeche number save karo.');
+  const m=raw.match(/\b(?:(?:msg|message|sms)(?:\s+(?:karo|kardo|krdo|kr do|kar do|bhejo|bhej do))?|bolo|likho|bhejo)\b\s*(?:ki\s+)?(.*)$/i);
+  const text=m?m[1].trim():'';
+  if(!call&&!text)return say('Message bhi likho, jaise: Riya ko whatsapp pe bolo main late hoon');
+  let full=num.replace(/\D/g,'');
+  if(full.length===11&&full[0]==='0')full=full.slice(1);
+  if(full.length===10)full='91'+full;
+  const href=call?'tel:'+num:wa?'https://wa.me/'+full+'?text='+encodeURIComponent(text):'sms:'+num+'&body='+encodeURIComponent(text);
+  const name=direct?num:who;
+  say(call?name+' ko call karun?':name+' ko ye bhejun? “'+text+'”');
+  const a=document.createElement('a'),c=document.createElement('button');
+  a.className='go';a.href=href;a.target=wa?'_blank':'_top';a.rel='noopener';
+  a.textContent=call?'Haan, call karo':wa?'Haan, WhatsApp kholo':'Haan, SMS kholo';
+  c.textContent='Cancel';c.onclick=()=>say('Cancel kar diya.');
+  const k=document.createElement('button');
+  k.textContent='Number copy karo';
+  k.onclick=()=>{const fail=()=>k.textContent='Copy nahi hua, number: '+num;try{navigator.clipboard.writeText(num).then(()=>k.textContent='Copy ho gaya',fail)}catch(e){fail()}};
+  $('out').append(a,k,c);
+}
+$('run').onclick=run;
+$('cmd').onkeydown=e=>{if(e.key==='Enter')run()};
+$('cmd').oninput=()=>say('');
+draw();
+</script>
+</body>
+</html>
